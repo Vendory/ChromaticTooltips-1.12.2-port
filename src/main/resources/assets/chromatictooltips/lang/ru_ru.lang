@@ -1,0 +1,120 @@
+key.categories.chromatictooltips=Chromatic Tooltips
+key.chromatictooltips.next_page=Следующая страница
+key.chromatictooltips.previous_page=Предыдущая страница
+
+chromatictooltips.navigation.page=§8Страница: %s / %s [%s - дальше, %s - назад]
+chromatictooltips.navigation.page.next_only=§8Страница: %s / %s [%s - дальше]
+chromatictooltips.navigation.page.previous_only=§8Страница: %s / %s [%s - назад]
+
+chromatictooltips.enricher.stacksize.item=§8Количество: §7%s
+chromatictooltips.enricher.stacksize.item.short=§8Количество: §7%s = %s * %s
+chromatictooltips.enricher.stacksize.item.full=§8Количество: §7%s = %s * %s + %s
+
+chromatictooltips.enricher.stacksize.fluid=§8Объём: §7%s
+chromatictooltips.enricher.stacksize.fluid.short=§8Объём: §7%s = %s * %s
+chromatictooltips.enricher.stacksize.fluid.full=§8Объём: §7%s = %s * %s + %s
+
+chromatictooltips.enricher.stacksize.container=§8Объём в контейнере: §7%s
+chromatictooltips.enricher.stacksize.container.short=§8Объём в контейнере: §7%s = %s * %s
+chromatictooltips.enricher.stacksize.container.full=§8Объём в контейнере: §7%s = %s * %s + %s
+
+chromatictooltips.enricher.modinfo.modname=§9§o%s
+chromatictooltips.enricher.modinfo.identifier=§8%s:%s
+
+chromatictooltips.enricher.hotkeys.keybind.entry=§6%s§7 - §7%s
+chromatictooltips.enricher.hotkeys.keybind.keys=§8 / §6
+
+chromatictooltips.enricher.oreDictionary.title=§7Словарь руд:
+chromatictooltips.enricher.oreDictionary.entry=§8 - §e%s
+
+chromatictooltips.enricher.attributes.addition.text.plus=§3+%s %s
+chromatictooltips.enricher.attributes.addition.text.minus=§3-%s %s
+chromatictooltips.enricher.attributes.addition.icon.plus=%s
+chromatictooltips.enricher.attributes.addition.icon.minus=§c-%s
+
+chromatictooltips.enricher.attributes.percent.text.plus=§3+%s%% %s
+chromatictooltips.enricher.attributes.percent.text.minus=§3-%s%% %s
+chromatictooltips.enricher.attributes.percent.icon.plus=%s%%
+chromatictooltips.enricher.attributes.percent.icon.minus=§c-%s%%
+
+chromatictooltips.enricher.attributes.durability.text=§3Прочность: %s / %s
+chromatictooltips.enricher.attributes.durability.icon=%s§7 / %s
+
+chromatictooltips.enricher.attributes.fuel.text=§3Время горения: %s
+chromatictooltips.enricher.attributes.fuel.icon=%s
+
+chromatictooltips.enricher.attributes.armor.text=§3+%s к броне
+chromatictooltips.enricher.attributes.armor.icon=%s
+
+chromatictooltips.enricher.attributes.hunger.text=§2Еда: %s
+chromatictooltips.enricher.attributes.hunger.icon=%s
+
+chromatictooltips.enricher.attributes.saturation.text=§6Насыщение: %s
+chromatictooltips.enricher.attributes.saturation.icon=%s
+
+chromatictooltips.enricher.attributes.food.potion.text.plus=§b%s (%s)
+chromatictooltips.enricher.attributes.food.potion.text.plus.probability=§b%s (%s) [%s%%]
+
+chromatictooltips.enricher.attributes.food.potion.text.minus=§c%s (%s)
+chromatictooltips.enricher.attributes.food.potion.text.minus.probability=§c%s (%s) [%s%%]
+
+chromatictooltips.enricher.keyboard-modifier.shift.inactive=§8[shift]§r
+chromatictooltips.enricher.keyboard-modifier.shift.active=§6[shift]§r
+chromatictooltips.enricher.keyboard-modifier.ctrl.inactive=§8[ctrl]§r
+chromatictooltips.enricher.keyboard-modifier.ctrl.active=§6[ctrl]§r
+chromatictooltips.enricher.keyboard-modifier.alt.inactive=§8[alt]§r
+chromatictooltips.enricher.keyboard-modifier.alt.active=§6[alt]§r
+
+chromatictooltips.config.general.enabledResourcePackThemes=Темы ресурспаков
+chromatictooltips.config.general.transformDisabled=Отключить преобразования
+chromatictooltips.config.general.tooltipBlacklistLines=Чёрный список строк (regexp)
+chromatictooltips.config.general.scaleFactor=Масштаб подсказки
+chromatictooltips.config.general.maxWidth=Максимальная ширина подсказки
+chromatictooltips.config.general.tooltipShowUpDelay=Задержка показа подсказки
+
+chromatictooltips.config.enricher.hotkeysEnabled=Показывать горячие клавиши
+chromatictooltips.config.enricher.attributeModifierIconsEnabled=Показывать иконки атрибутов
+chromatictooltips.config.enricher.burnTimeEnabled=Показывать время горения
+chromatictooltips.config.enricher.foodStatsEnabled=Показывать характеристики еды
+chromatictooltips.config.enricher.foodEffectsEnabled=Показывать эффекты еды
+chromatictooltips.config.enricher.durabilityEnabled=Показывать прочность
+chromatictooltips.config.enricher.oreDictionaryEnabled=Показывать имена словаря руд
+chromatictooltips.config.enricher.enchantmentIconsEnabled=Показывать иконки зачарований
+chromatictooltips.config.enricher.enchantmentHintEnabled=Показывать подсказки зачарований
+chromatictooltips.config.enricher.keyboardModifiersEnabled=Показывать клавиши-модификаторы
+chromatictooltips.config.enricher.energyIconsEnabled=Показывать иконки энергии (RF/FE)
+chromatictooltips.config.enricher.modInfoEnabled=Показывать информацию о моде
+chromatictooltips.config.enricher.itemIdEnabled=Показывать ID предмета
+chromatictooltips.config.enricher.stackAmountEnabled=Показывать количество в стаке
+
+chromatictooltips.config.stackamount.itemCompactThreshold=Порог сокращения для предметов
+chromatictooltips.config.stackamount.fluidCompactThreshold=Порог сокращения для жидкостей
+chromatictooltips.config.stackamount.includeContainerInventory=Учитывать инвентарь контейнера
+chromatictooltips.config.stackamount.hideWhenBelowMaxStackSize=Скрывать, если меньше максимального стака
+
+chromatictooltips.config.hwyla.enabled=Доп. информация Hwyla (общий переключатель)
+chromatictooltips.config.hwyla.harvest=Показывать инструмент / уровень добычи
+chromatictooltips.config.hwyla.hardness=Показывать твёрдость
+chromatictooltips.config.hwyla.resistance=Показывать взрывоустойчивость
+chromatictooltips.config.hwyla.lightAndPower=Показывать свет и сигнал редстоуна
+chromatictooltips.config.hwyla.energy=Показывать запас энергии
+chromatictooltips.config.hwyla.fluids=Показывать баки с жидкостью
+chromatictooltips.config.hwyla.growth=Показывать рост модовых культур
+chromatictooltips.config.hwyla.agricraft=Показывать информацию о культурах AgriCraft
+
+chromatictooltips.hwyla.harvest=Добыча: %s
+chromatictooltips.hwyla.tool.any=любой инструмент
+chromatictooltips.hwyla.hardness=Твёрдость: %s
+chromatictooltips.hwyla.unbreakable=Неразрушаемый
+chromatictooltips.hwyla.resistance=Взрывоустойчивость: %s
+chromatictooltips.hwyla.light=Свет: %s
+chromatictooltips.hwyla.power=Сигнал редстоуна: %s
+chromatictooltips.hwyla.growth=Рост: %s
+chromatictooltips.hwyla.energy=Энергия: %s
+chromatictooltips.hwyla.tank=%s: %s
+chromatictooltips.hwyla.tank.empty=Пусто
+chromatictooltips.config.hwyla.blockNbt=Отладка: показывать NBT блока
+chromatictooltips.config.hwyla.blockNbtMaxLines=Макс. строк NBT блока
+chromatictooltips.hwyla.agri.growth=- Рост: [%s/%s]
+chromatictooltips.hwyla.agri.gain=- Урожай: [%s/%s]
+chromatictooltips.hwyla.agri.strength=- Сила: [%s/%s]

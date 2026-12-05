@@ -1,0 +1,15 @@
+[
+  {
+    "modid": "${modid}",
+    "name": "${modname}",
+    "description": "A flexible, customizable and visually enhanced tooltip for Minecraft 1.12.2. Port of SLPrime's ChromaticTooltips.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "https://github.com/slprime/ChromaticTooltips",
+    "authorList": ["SLPrime"],
+    "credits": "Original 1.7.10 mod by SLPrime",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.slprime.chromatictooltips.mixins",
+  "compatibilityLevel": "JAVA_8",
+  "injectors": { "defaultRequire": 0 },
+  "mixins": [],
+  "client": [ "MixinGuiContainerCore" ]
+}
