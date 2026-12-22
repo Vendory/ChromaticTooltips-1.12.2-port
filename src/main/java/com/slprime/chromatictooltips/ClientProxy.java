@@ -3,6 +3,7 @@ package com.slprime.chromatictooltips;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.GuiScreenEvent.DrawScreenEvent;
 import net.minecraftforge.common.config.ConfigManager;
@@ -26,7 +27,9 @@ import com.slprime.chromatictooltips.enricher.StackSizeEnricher;
 import com.slprime.chromatictooltips.enricher.TitleEnricher;
 import com.slprime.chromatictooltips.handlers.FoodEffectsHandler;
 import com.slprime.chromatictooltips.compat.hwyla.HwylaCompat;
+import com.slprime.chromatictooltips.compat.mekanism.GasCompat;
 import com.slprime.chromatictooltips.handlers.FoodStatsHandler;
+import com.slprime.chromatictooltips.handlers.StackTooltipHandler;
 import com.slprime.chromatictooltips.util.TooltipUtils;
 import com.slprime.chromatictooltips.util.color.ItemColorExtractor;
 
@@ -58,6 +61,7 @@ public class ClientProxy extends CommonProxy implements IResourceManagerReloadLi
 
         TooltipUtils.registerEventListener(this);
         TooltipUtils.registerEventListener(new TooltipEventHandler());
+        TooltipUtils.registerEventListener(new StackTooltipHandler());
         TooltipUtils.registerEventListener(new FoodEffectsHandler());
         TooltipUtils.registerEventListener(new FoodStatsHandler());
 
@@ -113,8 +117,8 @@ public class ClientProxy extends CommonProxy implements IResourceManagerReloadLi
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) return;
 
-        final boolean nextPressed = nextPage.getKeyCode() != 0 && Keyboard.isKeyDown(nextPage.getKeyCode());
-        final boolean previousPressed = previousPage.getKeyCode() != 0 && Keyboard.isKeyDown(previousPage.getKeyCode());
+        final boolean nextPressed = GameSettings.isKeyDown(nextPage);
+        final boolean previousPressed = GameSettings.isKeyDown(previousPage);
 
         if (nextPressed && !nextPageIsPressed) {
             TooltipHandler.nextTooltipPage();
@@ -129,6 +133,7 @@ public class ClientProxy extends CommonProxy implements IResourceManagerReloadLi
     @Override
     public void onResourceManagerReload(IResourceManager resourceManager) {
         ItemColorExtractor.clearCache();
+        GasCompat.clearCache();
         TooltipUtils.reloadBlacklistPatterns();
         TooltipHandler.reload();
     }

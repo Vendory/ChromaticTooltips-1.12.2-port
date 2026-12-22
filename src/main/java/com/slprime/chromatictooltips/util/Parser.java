@@ -2,8 +2,10 @@ package com.slprime.chromatictooltips.util;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -18,6 +20,8 @@ public class Parser {
 
     protected static final JsonParser parser = new JsonParser();
     protected JsonObject root;
+    private final Set<String> activeRefs = new HashSet<>();
+    private static final int MAX_REF_DEPTH = 64;
 
     public List<TooltipStyle> parse(String json) {
         final List<TooltipStyle> scopes = new ArrayList<>();
@@ -41,15 +45,12 @@ public class Parser {
                 }
             }
 
-        } catch (JsonParseException e) {
-            ChromaticTooltips.LOG.error("JSON parsing error: " + e.getMessage());
-            e.printStackTrace();
-        } catch (IllegalStateException e) {
-            ChromaticTooltips.LOG.error("Invalid JSON structure: " + e.getMessage());
-            e.printStackTrace();
-        } catch (Exception e) {
-            ChromaticTooltips.LOG.error("Unexpected error during JSON parsing: " + e.getMessage());
-            e.printStackTrace();
+        } catch (JsonParseException | IllegalStateException e) {
+            ChromaticTooltips.LOG.error("Invalid tooltip theme: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            ChromaticTooltips.LOG.error("Failed to parse tooltip theme", e);
+        } finally {
+            this.root = null;
         }
 
         return scopes;
@@ -65,6 +66,18 @@ public class Parser {
         return obj == null ? JsonNull.INSTANCE : obj;
     }
 
+    private JsonElement resolveRef(String path, JsonObject params) {
+        if (activeRefs.size() >= MAX_REF_DEPTH || !activeRefs.add(path)) {
+            throw new JsonParseException("Cyclic or excessively deep tooltip reference: " + path);
+        }
+        try {
+            // prepareJsonObject creates fresh arrays and objects, so merging cannot mutate the template.
+            return prepareJsonObject(getPath(path, root), params);
+        } finally {
+            activeRefs.remove(path);
+        }
+    }
+
     protected JsonElement prepareJsonObject(JsonElement element, JsonObject params) {
 
         if (element.isJsonObject()) {
@@ -76,17 +89,11 @@ public class Parser {
                 && object.get("$ref")
                     .getAsJsonPrimitive()
                     .isString()) {
-                final JsonElement ref = getPath(
-                    object.get("$ref")
-                        .getAsString(),
-                    this.root);
-
+                final JsonObject args = object.has("$params")
+                    ? prepareJsonObject(object.get("$params"), params).getAsJsonObject() : new JsonObject();
+                final JsonElement ref = resolveRef(object.get("$ref").getAsString(), args);
                 if (!ref.isJsonNull()) {
-                    final JsonObject prm = object.has("$params") ? prepareJsonObject(
-                        object.get("$params")
-                            .getAsJsonObject(),
-                        params).getAsJsonObject() : new JsonObject();
-                    result = clone(prepareJsonObject(ref, prm)).getAsJsonObject();
+                    result = ref.getAsJsonObject();
                 }
             }
 
@@ -99,21 +106,13 @@ public class Parser {
                     JsonElement refResult = null;
 
                     for (String ref : getRefs(value)) {
-                        refResult = join(refResult, clone(prepareJsonObject(getPath(ref, this.root), params)));
+                        refResult = join(refResult, resolveRef(ref, params));
                     }
 
                     result.add(refKey, refResult);
-                } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive()
-                    .isString()
-                    && value.getAsString()
-                        .startsWith("$param:")) {
-                            final String ref = value.getAsString()
-                                .substring(7);
-                            result.add(key, prepareJsonObject(getPath(ref, params), params));
-                        } else
-                    if (!key.startsWith("$")) {
-                        result.add(key, prepareJsonObject(value, params));
-                    }
+                } else if (!key.startsWith("$")) {
+                    result.add(key, prepareJsonObject(value, params));
+                }
             }
 
             return result;
@@ -126,6 +125,10 @@ public class Parser {
             }
 
             return newArray;
+        } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+            && element.getAsString().startsWith("$param:")) {
+            // Parameters have already been expanded in the caller's scope.
+            return getPath(element.getAsString().substring(7), params);
         }
 
         return element;
@@ -183,10 +186,6 @@ public class Parser {
         }
 
         return b;
-    }
-
-    protected static JsonElement clone(JsonElement element) {
-        return element == null ? JsonNull.INSTANCE : parser.parse(element.toString());
     }
 
 }

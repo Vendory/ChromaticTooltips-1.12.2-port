@@ -1,5 +1,7 @@
 package com.slprime.chromatictooltips.compat.hwyla;
 
+import java.lang.reflect.Field;
+
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
@@ -21,6 +23,7 @@ import com.slprime.chromatictooltips.api.TooltipContext;
 import com.slprime.chromatictooltips.api.TooltipLines;
 import com.slprime.chromatictooltips.api.TooltipRequest;
 import com.slprime.chromatictooltips.api.TooltipTarget;
+import com.slprime.chromatictooltips.util.ReflectUtil;
 import com.slprime.chromatictooltips.util.SectionBox;
 import com.slprime.chromatictooltips.util.TooltipRenderUtils;
 import com.slprime.chromatictooltips.util.TooltipSpacing;
@@ -41,6 +44,11 @@ public class HwylaCompat {
 
     public static final String MOD_ID = "waila";
 
+    // Resolve only when drawing a fluid. This class is queried even without Hwyla installed.
+    private static final class IconAccess {
+        static final Field STACK = ReflectUtil.findField(Tooltip.class, "stack");
+    }
+
     private static boolean overridden = false;
     private static int savedBg;
     private static int savedGradient1;
@@ -55,6 +63,13 @@ public class HwylaCompat {
 
     public static boolean isLoaded() {
         return Loader.isModLoaded(MOD_ID);
+    }
+
+    public static void clearCache() {
+        cachedKey = null;
+        cachedContext = null;
+        cachedBox = null;
+        cachedFluid = null;
     }
 
     public static void register() {
@@ -102,10 +117,13 @@ public class HwylaCompat {
             try {
                 GlStateManager.disableLighting();
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(event.getX() + 5, event.getY() + event.getHeight() / 2 - 8, 0);
-                TooltipRenderUtils.drawFluidStack(cachedFluid, 0);
-                GlStateManager.popMatrix();
-                GlStateManager.color(1f, 1f, 1f, 1f);
+                try {
+                    GlStateManager.translate(event.getX() + 5, event.getY() + event.getHeight() / 2 - 8, 0);
+                    TooltipRenderUtils.drawFluidStack(cachedFluid, 0);
+                } finally {
+                    GlStateManager.popMatrix();
+                    GlStateManager.color(1f, 1f, 1f, 1f);
+                }
             } catch (RuntimeException | LinkageError e) {
                 ChromaticTooltips.LOG.warn("Hwyla fluid icon failed", e);
             }
@@ -121,7 +139,7 @@ public class HwylaCompat {
      */
     private static void hideHwylaIcon() {
 
-        if (cachedFluid == null) {
+        if (cachedFluid == null || IconAccess.STACK == null) {
             return;
         }
 
@@ -132,10 +150,8 @@ public class HwylaCompat {
                 return;
             }
 
-            final java.lang.reflect.Field field = Tooltip.class.getDeclaredField("stack");
-            field.setAccessible(true);
-            hiddenIconStack = (ItemStack) field.get(tooltip);
-            field.set(tooltip, ItemStack.EMPTY);
+            hiddenIconStack = (ItemStack) IconAccess.STACK.get(tooltip);
+            IconAccess.STACK.set(tooltip, ItemStack.EMPTY);
             hiddenIconTooltip = tooltip;
         } catch (ReflectiveOperationException | RuntimeException e) {
             hiddenIconTooltip = null;
@@ -150,9 +166,7 @@ public class HwylaCompat {
         }
 
         try {
-            final java.lang.reflect.Field field = Tooltip.class.getDeclaredField("stack");
-            field.setAccessible(true);
-            field.set(hiddenIconTooltip, hiddenIconStack);
+            IconAccess.STACK.set(hiddenIconTooltip, hiddenIconStack);
         } catch (ReflectiveOperationException | RuntimeException e) {
             // nothing to restore
         }
@@ -207,9 +221,7 @@ public class HwylaCompat {
         final ITooltipRenderer renderer = TooltipHandler.getRendererFor(request);
 
         if (renderer == null) {
-            cachedKey = null;
-            cachedContext = null;
-            cachedBox = null;
+            clearCache();
             return false;
         }
 

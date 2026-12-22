@@ -235,8 +235,9 @@ public class TooltipContext {
 
     public Dimension getTooltipSize() {
 
+        // A revision change can invalidate both pagination and the cached dimensions.
+        final SectionComponent section = getActivePageComponent();
         if (this.tooltipSize == null) {
-            final SectionComponent section = getActivePageComponent();
 
             if (section == null) {
                 return null;
@@ -254,6 +255,7 @@ public class TooltipContext {
     }
 
     public void drawAtMousePosition(int mouseX, int mouseY) {
+        if (isEmpty() || getActivePageComponent() == null) return;
         final Point position = prepareTooltipPosition(mouseX, mouseY);
         drawAt(position.x, position.y);
     }

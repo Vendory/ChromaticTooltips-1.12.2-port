@@ -2,6 +2,7 @@ package com.slprime.chromatictooltips.util;
 
 import com.slprime.chromatictooltips.compat.mekanism.GasCompat;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
@@ -51,7 +52,7 @@ public class ItemStackFilterParser {
         public boolean test(T t) {
             try {
                 return this.predicate.test(t);
-            } catch (Throwable e) {
+            } catch (RuntimeException | LinkageError e) {
                 return false;
             }
         }
@@ -174,8 +175,8 @@ public class ItemStackFilterParser {
             } catch (PatternSyntaxException ignored) {}
 
         } else if (!searchText.isEmpty()) {
-            final String lowerCase = searchText.toLowerCase();
-            return value -> value.toLowerCase().contains(lowerCase);
+            final String lowerCase = searchText.toLowerCase(Locale.ROOT);
+            return value -> value.toLowerCase(Locale.ROOT).contains(lowerCase);
         }
 
         return null;
@@ -194,6 +195,9 @@ public class ItemStackFilterParser {
 
     protected static Predicate<TooltipTarget> getTagFilter(String rule) {
         final String[] parts = rule.split("=", 2);
+        if (parts.length != 2 || parts[0].isEmpty()) {
+            throw new IllegalArgumentException("Expected tag.path=value, got tag." + rule);
+        }
         final String[] path = parts[0].split("\\.");
         final Predicate<String> value = getMatcher(parts[1]);
 

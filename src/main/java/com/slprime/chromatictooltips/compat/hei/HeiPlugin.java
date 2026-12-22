@@ -29,8 +29,7 @@ public class HeiPlugin implements IModPlugin {
             return ingredient;
         });
         HeiCompat.setPinnedSupplier(point -> HeiPreviewComponent.forPinned(runtime, point));
-        HeiCompat.setRecipeSlotSupplier(() -> HeiPreviewComponent.isRecipeSlotHovered(runtime));
-        HeiCompat.setPreviewSupplier(() -> HeiPreviewComponent.forHovered(runtime));
+        HeiCompat.setSlotSupplier((checkPin, preview) -> HeiPreviewComponent.hoveredSlot(runtime, checkPin, preview));
         HeiCompat.logRuntime();
     }
 

@@ -193,7 +193,8 @@ public class TooltipFontContext {
     }
 
     public static List<String> listFormattedStringToWidth(String text, int maxWidth) {
-        return getFontRenderer().listFormattedStringToWidth(text, maxWidth);
+        // Vanilla wraps recursively and cannot advance if even the first bold glyph is too wide.
+        return getFontRenderer().listFormattedStringToWidth(text, Math.max(10, maxWidth));
     }
 
     public static void drawString(String text, int x, int y) {

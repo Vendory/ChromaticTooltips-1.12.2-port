@@ -41,8 +41,9 @@ public class VariantGridComponent implements ITooltipComponent {
                 copy = fluid.copy();
             }
 
-            if (copy != null && !contains(distinct, copy) && distinct.size() < MAX_ITEMS) {
+            if (copy != null && !contains(distinct, copy)) {
                 distinct.add(copy);
+                if (distinct.size() == MAX_ITEMS) break;
             }
         }
 

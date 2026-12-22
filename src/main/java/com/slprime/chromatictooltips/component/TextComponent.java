@@ -47,12 +47,12 @@ public class TextComponent implements ITooltipComponent {
             lines.addAll(TooltipFontContext.listFormattedStringToWidth(line, maxWidth));
         }
 
-        if (lines.size() == this.textLines.size()) {
-            return new ITooltipComponent[] { this };
-        }
+        return splitLines(lines, linesPerPage);
+    }
 
+    ITooltipComponent[] splitLines(List<String> lines, int linesPerPage) {
         if (linesPerPage >= lines.size()) {
-            return new ITooltipComponent[] { createInstance(lines) };
+            return new ITooltipComponent[] { lines.equals(textLines) ? this : createInstance(lines) };
         }
 
         return new ITooltipComponent[] { createInstance(lines.subList(0, linesPerPage)),

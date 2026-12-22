@@ -16,6 +16,7 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.Loader;
 
 import com.slprime.chromatictooltips.ChromaticTooltips;
+import com.slprime.chromatictooltips.util.ReflectUtil;
 
 /**
  * AgriCraft (1.12.2) crop information for the Hwyla HUD.
@@ -62,15 +63,15 @@ public final class AgriCraftInfo {
                 final Consumer<String> sink = line -> WawlaStyleProvider.add(lines, line);
 
                 if (method.getParameterTypes()[0] == Consumer.class) {
-                    method.invoke(tile, sink);
+                    ReflectUtil.invoke(method, tile, sink);
                 } else {
                     final List<String> raw = new ArrayList<>();
-                    method.invoke(tile, raw);
+                    ReflectUtil.invoke(method, tile, raw);
                     raw.forEach(sink);
                 }
 
                 handled = true;
-            } catch (ReflectiveOperationException | RuntimeException e) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
 
                 if (!failureLogged) {
                     failureLogged = true;

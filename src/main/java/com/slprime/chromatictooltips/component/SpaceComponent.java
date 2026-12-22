@@ -52,19 +52,21 @@ public class SpaceComponent implements ITooltipComponent {
 
     @Override
     public void draw(int x, int y, int availableWidth, TooltipContext context) {
-        if (this.decorators != null) {
+        drawDecorators(x, y, availableWidth, this.height, context);
+    }
 
-            if (this.transform != null && this.transform.isAnimated()) {
-                this.transform.pushTransformMatrix(x, y, availableWidth, this.height, context.getAnimationStartTime());
-                x = y = 0;
-            }
+    protected void drawDecorators(int x, int y, int width, int height, TooltipContext context) {
+        if (decorators == null || width <= 0) return;
+        if (transform == null || !transform.isAnimated()) {
+            decorators.draw(x, y, width, height, context, mixColor);
+            return;
+        }
 
-            this.decorators.draw(x, y, availableWidth, this.height, context, this.mixColor);
-
-            if (this.transform != null && this.transform.isAnimated()) {
-                this.transform.popTransformMatrix();
-            }
-
+        transform.pushTransformMatrix(x, y, width, height, context.getAnimationStartTime());
+        try {
+            decorators.draw(0, 0, width, height, context, mixColor);
+        } finally {
+            transform.popTransformMatrix();
         }
     }
 

@@ -55,7 +55,7 @@ public class ThemeManager {
             final Class<?> fallback = Class.forName("net.minecraft.client.resources.FallbackResourceManager");
             packs = ReflectUtil.findField(fallback, "resourcePacks", "field_110540_a");
             metadata = ReflectUtil.findField(fallback, "frmMetadataSerializer", "field_110539_b");
-        } catch (Throwable e) {
+        } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
             ChromaticTooltips.LOG.error("Failed to access the resource manager internals", e);
         }
 
@@ -137,22 +137,8 @@ public class ThemeManager {
             renderer = findRenderer("item", null);
         }
 
-        if (request.target.isGas() && LOGGED_GASES.add(request.target.getGasName())) {
-            ChromaticTooltips.LOG.info(
-                "[gas-debug] gas={} context={} fallback={} renderer={} default={} fluidRenderers={}",
-                request.target.getGasName(),
-                context,
-                fallbackContext,
-                renderer == null ? "null" : "found",
-                renderer == this.defaultTooltipRenderer,
-                this.otherTooltipRenderers.getOrDefault("fluid", Collections.emptyList())
-                    .size());
-        }
-
         return renderer != null ? renderer : this.defaultTooltipRenderer;
     }
-
-    private static final java.util.Set<String> LOGGED_GASES = new java.util.HashSet<>();
 
     protected ITooltipRenderer findRenderer(String context, TooltipTarget target) {
 
@@ -180,11 +166,15 @@ public class ThemeManager {
                 localContext = "item";
             }
 
-            if (localContext == null || "default".equals(localContext)) {
-                this.defaultTooltipRenderer = createRenderer(style);
-            } else {
-                this.otherTooltipRenderers.computeIfAbsent(localContext, k -> new ArrayList<>())
-                    .add(createRenderer(style));
+            try {
+                final ITooltipRenderer renderer = createRenderer(style);
+                if (localContext == null || "default".equals(localContext)) {
+                    this.defaultTooltipRenderer = renderer;
+                } else {
+                    this.otherTooltipRenderers.computeIfAbsent(localContext, k -> new ArrayList<>()).add(renderer);
+                }
+            } catch (RuntimeException e) {
+                ChromaticTooltips.LOG.error("Skipping invalid tooltip style for context '{}'", localContext, e);
             }
 
         }
@@ -241,24 +231,22 @@ public class ThemeManager {
     protected void loadTooltipResource(String context) {
         final String file = context != null ? "tooltip." + context + ".json" : "tooltip.json";
         final ResourceLocation location = new ResourceLocation(ChromaticTooltips.MODID, file);
-        final IResource resource = getResource(location);
-
-        if (resource != null) {
-            try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
-                ChromaticTooltips.LOG.info("Loading '{}'", location);
-                final String json = reader.lines()
-                    .collect(Collectors.joining("\n"));
-                parseStyle(json, context);
-            } catch (Exception e) {
-                ChromaticTooltips.LOG.error("Failed to load '{}'", location, e);
-                e.printStackTrace();
-            }
+        try (IResource resource = getResource(location)) {
+            if (resource == null) return;
+            ChromaticTooltips.LOG.info("Loading '{}'", location);
+            final BufferedReader reader = new BufferedReader(
+                new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8));
+            parseStyle(reader.lines().collect(Collectors.joining("\n")), context);
+        } catch (Exception e) {
+            ChromaticTooltips.LOG.error("Failed to load '{}'", location, e);
         }
 
     }
 
     protected ITooltipRenderer createRenderer(TooltipStyle style) {
+        if (rendererClass == null || rendererClass == TooltipRenderer.class) {
+            return new TooltipRenderer(style);
+        }
         try {
             return this.rendererClass.getConstructor(TooltipStyle.class)
                 .newInstance(style);

@@ -1,7 +1,6 @@
 package com.slprime.chromatictooltips.util;
 
 import java.awt.Rectangle;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,13 +46,17 @@ public final class ForgeTooltipBridge {
         return false;
     }
 
-    private static void dispatch(RenderTooltipEvent.PostText event) throws ReflectiveOperationException {
-        final Field busField = EventBus.class.getDeclaredField("busID");
-        busField.setAccessible(true);
-        final int busId = busField.getInt(MinecraftForge.EVENT_BUS);
+    private static final int BUS_ID = ReflectUtil.get(
+        ReflectUtil.findField(EventBus.class, "busID"), MinecraftForge.EVENT_BUS, -1);
+
+    private static void dispatch(RenderTooltipEvent.PostText event) {
+        if (BUS_ID < 0) {
+            MinecraftForge.EVENT_BUS.post(event);
+            return;
+        }
 
         for (IEventListener listener : event.getListenerList()
-            .getListeners(busId)) {
+            .getListeners(BUS_ID)) {
             if (isSkipped(listener)) continue;
 
             try {
@@ -96,12 +99,7 @@ public final class ForgeTooltipBridge {
 
         GlStateManager.pushMatrix();
         try {
-            try {
-                dispatch(event);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                // cannot filter the listeners: fall back to a plain post
-                MinecraftForge.EVENT_BUS.post(event);
-            }
+            dispatch(event);
         } catch (RuntimeException | LinkageError e) {
             ChromaticTooltips.LOG.warn("PostText bridge failed", e);
         } finally {

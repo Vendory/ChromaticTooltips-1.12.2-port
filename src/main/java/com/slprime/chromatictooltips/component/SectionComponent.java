@@ -98,49 +98,51 @@ public class SectionComponent extends SectionBox {
 
         this.fontContext.pushContext(context);
 
-        if (this.sectionSpacing >= 0) {
-            SectionComponent.parentSectionSpacing = this.sectionSpacing;
-        }
-
-        for (ITooltipComponent component : this.components) {
-            final int remainingHeight = maxHeight - currentHeight;
-
-            if (secondPage.isEmpty() && component instanceof SpaceComponent) {
-                componentSpacing = 0;
-                if (firstPage.isEmpty() || firstPage.get(firstPage.size() - 1) instanceof SpaceComponent) {
-                    continue;
-                }
+        try {
+            if (this.sectionSpacing >= 0) {
+                SectionComponent.parentSectionSpacing = this.sectionSpacing;
             }
 
-            if (secondPage.isEmpty() && (remainingHeight > componentSpacing || firstPage.isEmpty())) {
-                final ITooltipComponent[] split = component
-                    .paginate(context, maxWidth, remainingHeight - componentSpacing);
-                final ITooltipComponent firstComponent = split[0];
+            for (ITooltipComponent component : this.components) {
+                final int remainingHeight = maxHeight - currentHeight;
 
-                if (!isEmptyComponent(firstComponent)) {
-                    final int compHeight = firstComponent.getHeight();
-
-                    if (firstPage.isEmpty() || remainingHeight >= compHeight + componentSpacing) {
-                        currentHeight += compHeight + componentSpacing;
-                        componentSpacing = firstComponent.getSpacing();
-                        firstPage.add(firstComponent);
-                    } else {
-                        secondPage.add(firstComponent);
+                if (secondPage.isEmpty() && component instanceof SpaceComponent) {
+                    componentSpacing = 0;
+                    if (firstPage.isEmpty() || firstPage.get(firstPage.size() - 1) instanceof SpaceComponent) {
+                        continue;
                     }
                 }
 
-                if (split.length > 1 && !isEmptyComponent(split[1])) {
-                    secondPage.add(split[1]);
-                }
+                if (secondPage.isEmpty() && (remainingHeight > componentSpacing || firstPage.isEmpty())) {
+                    final ITooltipComponent[] split = component
+                        .paginate(context, maxWidth, remainingHeight - componentSpacing);
+                    final ITooltipComponent firstComponent = split[0];
 
-            } else
-                if ((!secondPage.isEmpty() || !(component instanceof SpaceComponent)) && !isEmptyComponent(component)) {
+                    if (!isEmptyComponent(firstComponent)) {
+                        final int compHeight = firstComponent.getHeight();
+
+                        if (firstPage.isEmpty() || remainingHeight >= compHeight + componentSpacing) {
+                            currentHeight += compHeight + componentSpacing;
+                            componentSpacing = firstComponent.getSpacing();
+                            firstPage.add(firstComponent);
+                        } else {
+                            secondPage.add(firstComponent);
+                        }
+                    }
+
+                    if (split.length > 1 && !isEmptyComponent(split[1])) {
+                        secondPage.add(split[1]);
+                    }
+
+                } else if ((!secondPage.isEmpty() || !(component instanceof SpaceComponent))
+                    && !isEmptyComponent(component)) {
                     secondPage.add(component);
                 }
+            }
+        } finally {
+            SectionComponent.parentSectionSpacing = parentSectionSpacing;
+            this.fontContext.popContext();
         }
-
-        this.fontContext.popContext();
-        SectionComponent.parentSectionSpacing = parentSectionSpacing;
 
         if (secondPage.isEmpty()) {
             return new ITooltipComponent[] { createInstance(context, firstPage) };

@@ -12,6 +12,9 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.Loader;
 
+import com.slprime.chromatictooltips.ChromaticTooltips;
+import com.slprime.chromatictooltips.util.ReflectUtil;
+
 /**
  * Mekanism gases and slurries are not Forge fluids, so they are reached by reflection (no Mekanism classes are
  * imported, the mod is optional). Gives the name, tint and sprite that the palette of a gas tooltip is made from.
@@ -36,6 +39,10 @@ public final class GasCompat {
     private static java.lang.reflect.Field gasStackAmount;
 
     private GasCompat() {}
+
+    public static void clearCache() {
+        BY_NAME.clear();
+    }
 
     private static boolean init() {
 
@@ -62,7 +69,8 @@ public final class GasCompat {
             gasGetIcon = find(gas, "getIcon");
             gasStackAmount = gasStackClass.getField("amount");
             available = true;
-        } catch (Throwable e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            ChromaticTooltips.LOG.warn("Mekanism gas API unavailable", e);
             available = false;
         }
 
@@ -72,7 +80,7 @@ public final class GasCompat {
     private static Method find(Class<?> type, String name) {
         try {
             return type.getMethod(name);
-        } catch (Throwable e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return null;
         }
     }
@@ -85,8 +93,8 @@ public final class GasCompat {
         }
 
         try {
-            return gasStackGetGas.invoke(ingredient);
-        } catch (Throwable e) {
+            return ReflectUtil.invoke(gasStackGetGas, ingredient);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return null;
         }
     }
@@ -100,7 +108,7 @@ public final class GasCompat {
 
         try {
             return ((Number) gasStackAmount.get(ingredient)).longValue();
-        } catch (Throwable e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return 0;
         }
     }
@@ -118,13 +126,13 @@ public final class GasCompat {
             cached = NOT_FOUND;
 
             try {
-                for (Object gas : (List<?>) registeredGases.invoke(null)) {
+                for (Object gas : (List<?>) ReflectUtil.invoke(registeredGases, null)) {
                     if (name.equals(strip(localizedNameOf(gas)))) {
                         cached = gas;
                         break;
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
 
             BY_NAME.put(name, cached);
         }
@@ -134,16 +142,16 @@ public final class GasCompat {
 
     public static String nameOf(Object gas) {
         try {
-            return String.valueOf(gasGetName.invoke(gas));
-        } catch (Throwable e) {
+            return String.valueOf(ReflectUtil.invoke(gasGetName, gas));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return String.valueOf(gas);
         }
     }
 
     public static String localizedNameOf(Object gas) {
         try {
-            return String.valueOf(gasGetLocalizedName.invoke(gas));
-        } catch (Throwable e) {
+            return String.valueOf(ReflectUtil.invoke(gasGetLocalizedName, gas));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return null;
         }
     }
@@ -152,10 +160,10 @@ public final class GasCompat {
     public static int tintOf(Object gas) {
         try {
             if (gasGetTint != null) {
-                final int tint = ((Number) gasGetTint.invoke(gas)).intValue() & 0xFFFFFF;
+                final int tint = ((Number) ReflectUtil.invoke(gasGetTint, gas)).intValue() & 0xFFFFFF;
                 return tint != 0 ? tint : 0xFFFFFF;
             }
-        } catch (Throwable ignored) {}
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
 
         return 0xFFFFFF;
     }
@@ -167,24 +175,24 @@ public final class GasCompat {
 
         try {
             if (gasGetSprite != null) {
-                final Object sprite = gasGetSprite.invoke(gas);
+                final Object sprite = ReflectUtil.invoke(gasGetSprite, gas);
 
                 if (sprite instanceof TextureAtlasSprite && sprite != map.getMissingSprite()) {
                     return (TextureAtlasSprite) sprite;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
 
         try {
             if (gasGetIcon != null) {
-                final Object icon = gasGetIcon.invoke(gas);
+                final Object icon = ReflectUtil.invoke(gasGetIcon, gas);
 
                 if (icon instanceof ResourceLocation) {
                     final TextureAtlasSprite sprite = map.getAtlasSprite(icon.toString());
                     return sprite != map.getMissingSprite() ? sprite : null;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
 
         return null;
     }

@@ -37,21 +37,7 @@ public class DividerTextComponent extends SpaceComponent {
     }
 
     protected void drawSegment(SpaceComponent space, int x, int y, int width, int height, TooltipContext context) {
-
-        if (space.decorators == null || width <= 0) {
-            return;
-        }
-
-        if (space.transform != null && space.transform.isAnimated()) {
-            space.transform.pushTransformMatrix(x, y, width, height, context.getAnimationStartTime());
-            x = y = 0;
-        }
-
-        space.decorators.draw(x, y, width, height, context, space.mixColor);
-
-        if (space.transform != null && space.transform.isAnimated()) {
-            space.transform.popTransformMatrix();
-        }
+        space.drawDecorators(x, y, width, height, context);
     }
 
     @Override

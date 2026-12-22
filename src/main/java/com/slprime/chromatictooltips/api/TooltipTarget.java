@@ -9,19 +9,26 @@ public class TooltipTarget {
 
     public static final TooltipTarget EMPTY = new TooltipTarget(null, null, 0, null, 0);
 
-    private ItemStack item;
-    private FluidStack fluid;
+    private final ItemStack item;
+    private final FluidStack fluid;
 
-    private long stackAmount;
+    private final long stackAmount;
 
-    private String gasName;
-    private Object gas;
+    private final String gasName;
+    private final Object gas;
 
-    private Fluid containedFluid;
-    private long containedFluidAmount;
+    private final Fluid containedFluid;
+    private final long containedFluidAmount;
 
     private TooltipTarget(ItemStack item, FluidStack fluid, long stackAmount, Fluid containedFluid,
         long containedFluidAmount) {
+        this(item, fluid, stackAmount, containedFluid, containedFluidAmount, null, null);
+    }
+
+    private TooltipTarget(ItemStack item, FluidStack fluid, long stackAmount, Fluid containedFluid,
+        long containedFluidAmount, Object gas, String gasName) {
+        this.gas = gas;
+        this.gasName = gasName;
         this.item = item != null && !item.isEmpty() ? item.copy() : null;
         this.fluid = fluid != null ? fluid.copy() : null;
         this.stackAmount = stackAmount;
@@ -78,10 +85,7 @@ public class TooltipTarget {
     }
 
     public static TooltipTarget ofGas(Object gas, String name, long amount) {
-        final TooltipTarget target = new TooltipTarget(null, null, amount, null, 0);
-        target.gas = gas;
-        target.gasName = name;
-        return target;
+        return new TooltipTarget(null, null, amount, null, 0, gas, name);
     }
 
     public boolean isGas() {
@@ -97,16 +101,16 @@ public class TooltipTarget {
     }
 
     public TooltipTarget withContainedFluid(Fluid fluid, long amount) {
-        return new TooltipTarget(this.item, this.fluid, this.stackAmount, fluid, amount);
+        return new TooltipTarget(item, this.fluid, stackAmount, fluid, amount, gas, gasName);
     }
 
     public TooltipTarget withContainedFluid(FluidStack fluid) {
-        return new TooltipTarget(this.item, this.fluid, this.stackAmount, fluid.getFluid(), fluid.amount);
+        return fluid == null ? withContainedFluid(null, 0) : withContainedFluid(fluid.getFluid(), fluid.amount);
     }
 
     public TooltipTarget withStackAmount(long amount) {
         if (this.stackAmount == amount) return this;
-        return new TooltipTarget(this.item, this.fluid, amount, this.containedFluid, this.containedFluidAmount);
+        return new TooltipTarget(item, fluid, amount, containedFluid, containedFluidAmount, gas, gasName);
     }
 
     public long getStackAmount() {
@@ -149,14 +153,15 @@ public class TooltipTarget {
             final ItemStack single = stack.copy();
             single.setCount(1);
             return FluidUtil.getFluidContained(single);
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             return null;
         }
     }
 
     public boolean equivalentTo(TooltipTarget other) {
         if (this == other) return true;
-        if (other == null) return false;
+        if (other == null || containedFluid != other.containedFluid
+            || containedFluidAmount != other.containedFluidAmount) return false;
 
         if (this.item != null || other.item != null) {
             if (this.item == null || other.item == null) return false;

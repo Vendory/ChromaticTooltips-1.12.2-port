@@ -1,6 +1,7 @@
 package com.slprime.chromatictooltips.api;
 
 import java.awt.Point;
+import java.util.Objects;
 
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.oredict.OreDictionary;
@@ -14,7 +15,7 @@ public class TooltipRequest {
 
     public TooltipRequest(String context, TooltipTarget target, TooltipLines tooltip, Point mouse) {
         this.context = context;
-        this.target = target;
+        this.target = target != null ? target : TooltipTarget.EMPTY;
         this.tooltip = tooltip != null ? tooltip : new TooltipLines();
         this.mouse = mouse;
     }
@@ -32,7 +33,7 @@ public class TooltipRequest {
     }
 
     public boolean sameSubjectAs(TooltipRequest other) {
-        if (other == null || !sameSubjectPresence(other)) return false;
+        if (other == null || !Objects.equals(context, other.context) || !sameSubjectPresence(other)) return false;
 
         if (this.target.isFluid() && !this.target.getFluid()
             .isFluidEqual(other.target.getFluid())) {

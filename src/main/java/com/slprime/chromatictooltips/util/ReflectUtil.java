@@ -1,6 +1,7 @@
 package com.slprime.chromatictooltips.util;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 import com.slprime.chromatictooltips.ChromaticTooltips;
@@ -20,7 +21,12 @@ public final class ReflectUtil {
                     final Field field = c.getDeclaredField(name);
                     field.setAccessible(true);
                     return field;
-                } catch (NoSuchFieldException ignored) {}
+                } catch (NoSuchFieldException ignored) {
+                    // Try another mapping or the superclass.
+                } catch (RuntimeException | LinkageError e) {
+                    ChromaticTooltips.LOG.warn("Cannot access field {} in {}", name, c.getName(), e);
+                    return null;
+                }
             }
         }
 
@@ -43,6 +49,16 @@ public final class ReflectUtil {
         return null;
     }
 
+    /** Keep fatal errors from optional mods visible even when reflection wraps them. */
+    public static Object invoke(Method method, Object receiver, Object... args) throws ReflectiveOperationException {
+        try {
+            return method.invoke(receiver, args);
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof Error error) throw error;
+            throw e;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public static <T> T get(Field field, Object instance, T fallback) {
         if (field == null) return fallback;
@@ -50,7 +66,7 @@ public final class ReflectUtil {
         try {
             final Object value = field.get(instance);
             return value != null ? (T) value : fallback;
-        } catch (Exception e) {
+        } catch (IllegalAccessException | RuntimeException e) {
             return fallback;
         }
     }

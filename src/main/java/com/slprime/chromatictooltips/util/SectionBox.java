@@ -108,47 +108,51 @@ public class SectionBox implements ITooltipComponent {
         int width = Math.max(getWidth(), availableWidth);
         int height = getHeight();
 
-        if (this.transform != null && this.transform.isAnimated()) {
+        final boolean animated = this.transform != null && this.transform.isAnimated();
+        if (animated) {
             this.transform.pushTransformMatrix(x, y, width, height, context.getAnimationStartTime());
             x = y = 0;
         }
 
-        x += this.margin.getLeft();
-        y += this.margin.getTop();
-        width -= this.margin.getInline();
-        height -= this.margin.getBlock();
+        try {
+            x += this.margin.getLeft();
+            y += this.margin.getTop();
+            width -= this.margin.getInline();
+            height -= this.margin.getBlock();
 
-        if (this.decorators != null) {
-            this.decorators.draw(x, y, width, height, context, 0xFFFFFFFF);
-        }
+            if (this.decorators != null) {
+                this.decorators.draw(x, y, width, height, context, 0xFFFFFFFF);
+            }
 
-        x += this.padding.getLeft();
-        y += this.padding.getTop();
-        width -= this.padding.getInline();
-        height -= this.padding.getBlock();
+            x += this.padding.getLeft();
+            y += this.padding.getTop();
+            width -= this.padding.getInline();
+            height -= this.padding.getBlock();
 
-        if (this.alignInline == TooltipAlign.END) {
-            x += width - this.contentSize.width;
-            width = this.contentSize.width;
-        } else if (this.alignInline == TooltipAlign.CENTER) {
-            x += (width - this.contentSize.width) / 2d;
-            width = this.contentSize.width;
-        }
+            if (this.alignInline == TooltipAlign.END) {
+                x += width - this.contentSize.width;
+                width = this.contentSize.width;
+            } else if (this.alignInline == TooltipAlign.CENTER) {
+                x += (width - this.contentSize.width) / 2d;
+                width = this.contentSize.width;
+            }
 
-        if (this.alignBlock == TooltipAlign.END) {
-            y += height - this.contentSize.height;
-            height = this.contentSize.height;
-        } else if (this.alignBlock == TooltipAlign.CENTER) {
-            y += (height - this.contentSize.height) / 2d;
-            height = this.contentSize.height;
-        }
+            if (this.alignBlock == TooltipAlign.END) {
+                y += height - this.contentSize.height;
+                height = this.contentSize.height;
+            } else if (this.alignBlock == TooltipAlign.CENTER) {
+                y += (height - this.contentSize.height) / 2d;
+                height = this.contentSize.height;
+            }
 
-        this.fontContext.pushContext(context);
-        drawContent(x, y, width, height, context);
-        this.fontContext.popContext();
-
-        if (this.transform != null && this.transform.isAnimated()) {
-            this.transform.popTransformMatrix();
+            this.fontContext.pushContext(context);
+            try {
+                drawContent(x, y, width, height, context);
+            } finally {
+                this.fontContext.popContext();
+            }
+        } finally {
+            if (animated) this.transform.popTransformMatrix();
         }
     }
 

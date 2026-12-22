@@ -13,9 +13,10 @@ import java.util.function.Predicate;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.settings.GameSettings;
 
-import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -212,8 +213,8 @@ public class TooltipRenderer implements ITooltipRenderer {
     protected void addNavigation(SectionComponent component, int currentPage, int totalPages) {
         final int nextKeyCode = ClientProxy.nextPage.getKeyCode();
         final int previousKeyCode = ClientProxy.previousPage.getKeyCode();
-        final String nextKey = nextKeyCode != 0 ? Keyboard.getKeyName(nextKeyCode) : "";
-        final String previousKey = previousKeyCode != 0 ? Keyboard.getKeyName(previousKeyCode) : "";
+        final String nextKey = nextKeyCode != 0 ? GameSettings.getKeyDisplayString(nextKeyCode) : "";
+        final String previousKey = previousKeyCode != 0 ? GameSettings.getKeyDisplayString(previousKeyCode) : "";
         String text = "";
 
         if (!nextKey.isEmpty() && !previousKey.isEmpty()) {
@@ -294,31 +295,32 @@ public class TooltipRenderer implements ITooltipRenderer {
         final boolean lightingWasEnabled = GL11.glIsEnabled(GL11.GL_LIGHTING);
         final boolean depthTestWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
 
+        final boolean rescaleWasEnabled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
         GlStateManager.pushMatrix();
         RenderHelper.disableStandardItemLighting();
         GlStateManager.disableRescaleNormal();
         GlStateManager.disableDepth();
         TooltipUtils.incZLevel(DEFAULT_Z_INDEX);
 
-        if (scaleShift != 1.0f) {
-            GlStateManager.translate(x, y, 0);
-            GlStateManager.scale(scaleShift, scaleShift, scaleShift);
-            section.draw(0, 0, section.getWidth(), context);
-            GlStateManager.scale(1 / scaleShift, 1 / scaleShift, 1 / scaleShift);
-        } else {
-            section.draw(x, y, section.getWidth(), context);
+        try {
+            if (scaleShift != 1.0f) {
+                GlStateManager.translate(x, y, 0);
+                GlStateManager.scale(scaleShift, scaleShift, scaleShift);
+                section.draw(0, 0, section.getWidth(), context);
+            } else {
+                section.draw(x, y, section.getWidth(), context);
+            }
+        } finally {
+            TooltipUtils.incZLevel(-DEFAULT_Z_INDEX);
+            GlStateManager.popMatrix();
+            GlStateManager.color(1f, 1f, 1f, 1f);
+            if (depthTestWasEnabled) GlStateManager.enableDepth();
+            else GlStateManager.disableDepth();
+            if (rescaleWasEnabled) GlStateManager.enableRescaleNormal();
+            else GlStateManager.disableRescaleNormal();
+            if (lightingWasEnabled) RenderHelper.enableStandardItemLighting();
+            else RenderHelper.disableStandardItemLighting();
         }
-
-        TooltipUtils.incZLevel(-DEFAULT_Z_INDEX);
-        GlStateManager.color(1f, 1f, 1f, 1f);
-        if (depthTestWasEnabled) GlStateManager.enableDepth();
-        GlStateManager.enableRescaleNormal();
-
-        if (lightingWasEnabled) {
-            RenderHelper.enableStandardItemLighting();
-        }
-
-        GlStateManager.popMatrix();
     }
 
 }

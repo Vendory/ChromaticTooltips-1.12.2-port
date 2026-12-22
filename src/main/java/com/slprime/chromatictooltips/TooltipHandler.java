@@ -21,6 +21,7 @@ import com.slprime.chromatictooltips.api.TooltipRequest;
 import com.slprime.chromatictooltips.api.TooltipStyle;
 import com.slprime.chromatictooltips.api.TooltipTarget;
 import com.slprime.chromatictooltips.component.SectionComponent;
+import com.slprime.chromatictooltips.compat.hwyla.HwylaCompat;
 import com.slprime.chromatictooltips.config.EnricherConfig;
 import com.slprime.chromatictooltips.config.GeneralConfig;
 import com.slprime.chromatictooltips.event.TooltipEnricherEvent;
@@ -71,6 +72,17 @@ public class TooltipHandler {
 
     public static void reload() {
         TooltipHandler.themeManager.reloadThemes();
+        resetTooltipState();
+    }
+
+    private static void resetTooltipState() {
+        tooltipCache.reset();
+        showDelayTracker.reset();
+        lastMousePosition = null;
+        renderLastTooltip = false;
+        if (HwylaCompat.isLoaded()) {
+            HwylaCompat.clearCache();
+        }
     }
 
     public static ComponentRegistry getComponentRegistry() {
@@ -91,6 +103,7 @@ public class TooltipHandler {
 
     public static void setRendererClass(Class<? extends ITooltipRenderer> rendererClass) {
         TooltipHandler.themeManager.setRendererClass(rendererClass);
+        resetTooltipState();
     }
 
     public static TooltipBuilder builder() {
@@ -121,29 +134,19 @@ public class TooltipHandler {
             return;
         }
 
-        // FPS throttling
-        if ((currentTime - TooltipHandler.tooltipCache.lastFrameTime) > 1_000 / MAX_FPS) {
+        // Throttle updates to the same subject only. A new target must never draw the previous tooltip.
+        final boolean sameSubject = tooltipCache.context != null && request.sameSubjectAs(tooltipCache.request);
+        if (!sameSubject || currentTime - tooltipCache.lastFrameTime >= 1_000 / MAX_FPS) {
             final int currentHash = TooltipUtils.getMetaHash();
-
-            if (TooltipHandler.tooltipCache.context == null
-                || !request.sameSubjectAs(TooltipHandler.tooltipCache.request)) {
-                TooltipHandler.tooltipCache.lastUpdateTime = currentTime;
-                TooltipHandler.tooltipCache.request = request.copy();
-
-                TooltipHandler.tooltipCache.context = createTooltipContext(request, null);
-            } else if (TooltipHandler.tooltipCache.hashCode != currentHash
-                || (currentTime - TooltipHandler.tooltipCache.lastUpdateTime) > 1_000 / MIN_FPS
-                || !request.equivalentTo(TooltipHandler.tooltipCache.request)) {
-                    TooltipHandler.tooltipCache.request = request.copy();
-                    TooltipHandler.tooltipCache.lastUpdateTime = currentTime;
-
-                    TooltipHandler.tooltipCache.context = createTooltipContext(
-                        request,
-                        TooltipHandler.tooltipCache.context);
-                }
-
-            TooltipHandler.tooltipCache.hashCode = currentHash;
-            TooltipHandler.tooltipCache.lastFrameTime = currentTime;
+            if (!sameSubject || tooltipCache.hashCode != currentHash
+                || currentTime - tooltipCache.lastUpdateTime >= 1_000 / MIN_FPS
+                || !request.equivalentTo(tooltipCache.request)) {
+                tooltipCache.context = createTooltipContext(request, sameSubject ? tooltipCache.context : null);
+                tooltipCache.request = request.copy();
+                tooltipCache.lastUpdateTime = currentTime;
+            }
+            tooltipCache.hashCode = currentHash;
+            tooltipCache.lastFrameTime = currentTime;
         }
 
         TooltipHandler.lastMousePosition = request.mouse != null ? request.mouse : TooltipUtils.getMousePosition();
@@ -176,10 +179,12 @@ public class TooltipHandler {
         request = TooltipRegistry.resolveRequest(request);
         TooltipContext context;
 
-        if (previousContext != null) {
+        // Theme filters can depend on damage, rarity and NBT, even for the same item type.
+        final ITooltipRenderer renderer = getRendererFor(request);
+        if (previousContext != null && previousContext.getRenderer() == renderer) {
             context = new TooltipContext(request, previousContext);
         } else {
-            context = new TooltipContext(request, getRendererFor(request));
+            context = new TooltipContext(request, renderer);
         }
 
         if (EnricherConfig.keyboardModifiers.isEnabled()) {
@@ -310,10 +315,7 @@ public class TooltipHandler {
         try {
             return enricher.build(context);
         } catch (Exception e) {
-            // Log the error and continue
-            ChromaticTooltips.LOG
-                .error("Error building tooltip enricher '" + enricher.sectionId() + "': " + e.getMessage());
-            e.printStackTrace();
+            ChromaticTooltips.LOG.error("Error building tooltip enricher '{}'", enricher.sectionId(), e);
             return null;
         }
     }

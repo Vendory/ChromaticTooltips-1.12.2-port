@@ -182,55 +182,58 @@ public class TooltipDecorator {
             y += (h - height) / 2d;
         }
 
-        if (this.transform != null && this.transform.isAnimated()) {
+        final boolean animated = this.transform != null && this.transform.isAnimated();
+        if (animated) {
             this.transform.pushTransformMatrix(x, y, width, height, context.getAnimationStartTime());
             x = y = 0;
         }
 
-        if (this.texture != null) {
-            int tint = mixColor;
+        try {
+            if (this.texture != null) {
+                int tint = mixColor;
 
-            if (this.colorValues != null) {
+                if (this.colorValues != null) {
+                    resolveColors(context);
+                    tint = blend(this.colors[0], mixColor);
+                }
+
+                this.texture.draw(x, y, width, height, this.alignInline, this.alignBlock, tint);
+            } else if (this.decoratorType == DecoratorType.ITEM) {
+                final ItemStack stack = context.getItem();
+                final FluidStack fluid = context.getFluid();
+
+                if (stack != null) {
+                    drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawItemStack(stack, 0, false));
+                } else if (fluid != null) {
+                    drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawFluidStack(fluid, 0));
+                } else if (context.getTarget()
+                    .isGas()) {
+                    final Object gas = context.getTarget()
+                        .getGas();
+                    drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawGas(gas));
+                }
+
+            } else if (this.decoratorType != DecoratorType.NONE) {
                 resolveColors(context);
-                tint = blend(this.colors[0], mixColor);
+                drawGradient(x, y, width, height, mixColor);
             }
-
-            this.texture.draw(x, y, width, height, this.alignInline, this.alignBlock, tint);
-        } else if (this.decoratorType == DecoratorType.ITEM) {
-            final ItemStack stack = context.getItem();
-            final FluidStack fluid = context.getFluid();
-
-            if (stack != null) {
-                drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawItemStack(stack, 0, false));
-            } else if (fluid != null) {
-                drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawFluidStack(fluid, 0));
-            } else if (context.getTarget()
-                .isGas()) {
-                final Object gas = context.getTarget()
-                    .getGas();
-                drawItemContext(x, y, width, height, () -> TooltipRenderUtils.drawGas(gas));
-            }
-
-        } else if (this.decoratorType != DecoratorType.NONE) {
-            resolveColors(context);
-            drawGradient(x, y, width, height, mixColor);
-        }
-
-        if (this.transform != null && this.transform.isAnimated()) {
-            this.transform.popTransformMatrix();
+        } finally {
+            if (animated) this.transform.popTransformMatrix();
         }
     }
 
     protected void drawItemContext(double x, double y, double width, double height, Runnable callback) {
         final double scale = Math.min(width / 16f, height / 16f);
 
-        GlStateManager.translate(x, y, 400);
-        GlStateManager.scale(scale, scale, scale);
-
-        callback.run();
-
-        GlStateManager.scale(1 / scale, 1 / scale, 1 / scale);
-        GlStateManager.translate(-x, -y, -400);
+        if (scale <= 0) return;
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.translate(x, y, 400);
+            GlStateManager.scale(scale, scale, scale);
+            callback.run();
+        } finally {
+            GlStateManager.popMatrix();
+        }
     }
 
     protected void drawGradient(double x, double y, double width, double height, int mixColor) {

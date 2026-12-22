@@ -79,8 +79,9 @@ crashing the game.
 Themes from 1.7.10 mostly work unchanged. When moving one over:
 
 * Set `"pack_format": 3` in `pack.mcmeta` (1.12.2).
-* `$param:` is replaced only in object values, not inside array elements. Pass the whole array as one parameter:
-  `"color": "$param:iconBg"` with `"iconBg": ["0xFF...", "0xFF...", "0xFF...", "0xFF..."]`.
+* `$param:` works in both object values and array elements. For example, use `"color": ["$param:top", "$param:bottom"]`
+  or pass the whole array with `"color": "$param:iconBg"`.
+* Keep `$ref` chains acyclic and at most 64 references deep. Invalid chains cause the theme file to be skipped.
 * The `tier:<name>` item filter used by GregTech themes was provided by the 1.7.10 compat mod and does not exist here,
   so such panels are never applied.
 

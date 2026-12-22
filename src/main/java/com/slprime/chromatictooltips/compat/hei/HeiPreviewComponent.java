@@ -27,6 +27,7 @@ import mezz.jei.render.IngredientRenderer;
 
 import com.slprime.chromatictooltips.api.ITooltipComponent;
 import com.slprime.chromatictooltips.api.TooltipContext;
+import com.slprime.chromatictooltips.util.ReflectUtil;
 
 /**
  * HEI's grid of every ingredient a recipe slot accepts (oredict and the like), drawn inside the tooltip. HEI draws
@@ -34,9 +35,8 @@ import com.slprime.chromatictooltips.api.TooltipContext;
  */
 public class HeiPreviewComponent implements ITooltipComponent {
 
-    private static Field layoutsField;
-    private static Field pinnedField;
-    private static boolean fieldsResolved = false;
+    private static final Field LAYOUTS = ReflectUtil.findField(RecipesGui.class, "recipeLayouts");
+    private static final Field PINNED = ReflectUtil.findField(RecipesGui.class, "pinnedTooltip");
 
     private final IngredientListPreview preview;
 
@@ -44,77 +44,26 @@ public class HeiPreviewComponent implements ITooltipComponent {
         this.preview = preview;
     }
 
-    /** The grid of the recipe slot under the mouse (or the one pinned with Shift), or null. */
-    @SuppressWarnings("unchecked")
-    static boolean isRecipeSlotHovered(IJeiRuntime runtime) {
+    static HeiCompat.HoveredSlot hoveredSlot(IJeiRuntime runtime, boolean checkPin, boolean preview) {
+        final IRecipesGui gui = runtime.getRecipesGui();
+        if (!(gui instanceof RecipesGui)) return null;
 
-        try {
-            final IRecipesGui gui = runtime.getRecipesGui();
-
-            if (!(gui instanceof RecipesGui) || !resolveFields()) {
-                return false;
-            }
-
-            if (pinnedField.get(gui) != null) {
-                return true;
-            }
-
-            final int mouseX = MouseHelper.getX();
-            final int mouseY = MouseHelper.getY();
-
-            for (RecipeLayout layout : (List<RecipeLayout>) layoutsField.get(gui)) {
-
-                if (layout.getGuiIngredientUnderMouse(mouseX, mouseY) != null) {
-                    return true;
-                }
-            }
-
-            return false;
-        } catch (Throwable e) {
-            return false;
+        final int mouseX = MouseHelper.getX();
+        final int mouseY = MouseHelper.getY();
+        final PinnedIngredientTooltip pinned = checkPin ? ReflectUtil.get(PINNED, gui, null) : null;
+        if (pinned != null) {
+            final boolean showGrid = preview && pinned.getIngredientUnderMouse(mouseX, mouseY) == null;
+            return new HeiCompat.HoveredSlot(showGrid ? previewOf(pinned.getSlot()) : null);
         }
-    }
 
-    static ITooltipComponent forHovered(IJeiRuntime runtime) {
-
-        try {
-            final IRecipesGui gui = runtime.getRecipesGui();
-
-            if (!(gui instanceof RecipesGui) || !resolveFields()) {
-                return null;
-            }
-
-            final int mouseX = MouseHelper.getX();
-            final int mouseY = MouseHelper.getY();
-            final PinnedIngredientTooltip pinned = (PinnedIngredientTooltip) pinnedField.get(gui);
-            GuiIngredient<?> slot = null;
-
-            if (pinned != null) {
-                // the mouse is over a cell of the pinned grid: this tooltip is the one of that cell
-                if (pinned.getIngredientUnderMouse(mouseX, mouseY) != null) {
-                    return null;
-                }
-
-                slot = pinned.getSlot();
-            } else {
-                for (RecipeLayout layout : (List<RecipeLayout>) layoutsField.get(gui)) {
-                    slot = layout.getGuiIngredientUnderMouse(mouseX, mouseY);
-
-                    if (slot != null) {
-                        break;
-                    }
-                }
-            }
-
-            if (slot == null) {
-                return null;
-            }
-
-            return previewOf(slot);
-        } catch (Throwable e) {
-            warn("forHovered failed: " + e);
-            return null;
+        final List<?> layouts = ReflectUtil.get(LAYOUTS, gui, null);
+        if (layouts == null) return null;
+        for (Object entry : layouts) {
+            if (!(entry instanceof RecipeLayout layout)) continue;
+            final GuiIngredient<?> slot = layout.getGuiIngredientUnderMouse(mouseX, mouseY);
+            if (slot != null) return new HeiCompat.HoveredSlot(preview ? previewOf(slot) : null);
         }
+        return null;
     }
 
     private static ITooltipComponent previewOf(GuiIngredient<?> slot) {
@@ -129,7 +78,12 @@ public class HeiPreviewComponent implements ITooltipComponent {
         }
 
         // HEI gave no usable grid for this slot: a plain grid (no clicks) of everything the slot accepts
-        return VariantGridComponent.of(allIngredientsOf(slot));
+        try {
+            return VariantGridComponent.of(slot.getAllIngredients());
+        } catch (RuntimeException | LinkageError e) {
+            warn("ingredient list unavailable: " + e);
+            return null;
+        }
     }
 
     /**
@@ -141,11 +95,11 @@ public class HeiPreviewComponent implements ITooltipComponent {
         try {
             final IRecipesGui gui = runtime.getRecipesGui();
 
-            if (!(gui instanceof RecipesGui) || !resolveFields()) {
+            if (!(gui instanceof RecipesGui)) {
                 return null;
             }
 
-            final PinnedIngredientTooltip pinned = (PinnedIngredientTooltip) pinnedField.get(gui);
+            final PinnedIngredientTooltip pinned = ReflectUtil.get(PINNED, gui, null);
 
             if (pinned == null) {
                 return null;
@@ -157,45 +111,14 @@ public class HeiPreviewComponent implements ITooltipComponent {
 
             final GuiIngredient<?> slot = pinned.getSlot();
             return new HeiCompat.Pinned(slot.getDisplayedIngredient(), previewOf(slot), true);
-        } catch (Throwable e) {
+        } catch (RuntimeException | LinkageError e) {
             warn("forPinned failed: " + e);
-            return null;
-        }
-    }
-
-    private static List<?> allIngredientsOf(GuiIngredient<?> slot) {
-
-        try {
-            final Object result = slot.getClass()
-                .getMethod("getAllIngredients")
-                .invoke(slot);
-            return result instanceof List ? (List<?>) result : null;
-        } catch (Throwable e) {
             return null;
         }
     }
 
     static void warn(String message) {
         HeiCompat.warn(message);
-    }
-
-    private static boolean resolveFields() {
-
-        if (!fieldsResolved) {
-            fieldsResolved = true;
-
-            try {
-                layoutsField = RecipesGui.class.getDeclaredField("recipeLayouts");
-                layoutsField.setAccessible(true);
-                pinnedField = RecipesGui.class.getDeclaredField("pinnedTooltip");
-                pinnedField.setAccessible(true);
-            } catch (Throwable e) {
-                layoutsField = null;
-                pinnedField = null;
-            }
-        }
-
-        return layoutsField != null && pinnedField != null;
     }
 
     @Override
@@ -347,11 +270,14 @@ public class HeiPreviewComponent implements ITooltipComponent {
             }
 
             GlStateManager.pushMatrix();
-            GlStateManager.translate(0, 0, 500);
-            Gui.drawRect(lx, ly, lx + w, ly + h, 0xF0100010);
-            drawOutline(lx, ly, lx + w, ly + h, 0xB0FFFFFF);
-            mc.fontRenderer.drawStringWithShadow(name, lx + 4, ly + 2, 0xFFFFFF);
-            GlStateManager.popMatrix();
+            try {
+                GlStateManager.translate(0, 0, 500);
+                Gui.drawRect(lx, ly, lx + w, ly + h, 0xF0100010);
+                drawOutline(lx, ly, lx + w, ly + h, 0xB0FFFFFF);
+                mc.fontRenderer.drawStringWithShadow(name, lx + 4, ly + 2, 0xFFFFFF);
+            } finally {
+                GlStateManager.popMatrix();
+            }
         } catch (RuntimeException | LinkageError e) {
             warn("hover info failed: " + e);
         }

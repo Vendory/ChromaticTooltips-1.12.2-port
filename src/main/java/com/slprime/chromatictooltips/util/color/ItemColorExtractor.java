@@ -2,7 +2,7 @@ package com.slprime.chromatictooltips.util.color;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
-import java.io.InputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,7 +40,7 @@ import com.slprime.chromatictooltips.compat.mekanism.GasCompat;
 
 public final class ItemColorExtractor {
 
-    private static final class Tones {
+    static final class Tones {
 
         final float h1, s1, v1, h2, s2, v2;
         final boolean neutral;
@@ -86,10 +86,12 @@ public final class ItemColorExtractor {
 
         final Tones primary;
         final Tones secondary;
+        private final TooltipPalette fixedPalette;
 
         PaletteEntry(Tones single) {
             this.primary = single;
             this.secondary = null;
+            this.fixedPalette = single.toPalette();
         }
 
         PaletteEntry(List<Tones> frames) {
@@ -126,7 +128,9 @@ public final class ItemColorExtractor {
 
                 this.primary = best;
                 this.secondary = null;
+                this.fixedPalette = best.toPalette();
             } else {
+                this.fixedPalette = null;
                 this.primary = first;
                 this.secondary = Tones.lerp(first, mostDifferent, Math.min(1.0f, 0.38f / maxDist));
             }
@@ -134,8 +138,8 @@ public final class ItemColorExtractor {
 
         @Override
         public TooltipPalette get() {
-            if (this.secondary == null) {
-                return this.primary.toPalette();
+            if (this.fixedPalette != null) {
+                return this.fixedPalette;
             }
 
             final double phase = (System.currentTimeMillis() % PERIOD_MS) / (double) PERIOD_MS;
@@ -306,7 +310,7 @@ public final class ItemColorExtractor {
 
             try {
                 fluidColor = fluid.getColor(stack) & 0xFFFFFF;
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ignored) {}
 
             try {
                 ResourceLocation still = fluid.getStill(stack);
@@ -318,7 +322,7 @@ public final class ItemColorExtractor {
                 if (still != null) {
                     sprite = getBlockSprite(still);
                 }
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ignored) {}
 
             entry = computeSpriteEntry(sprite, fluidColor);
             FLUID_CACHE.put(fluid.getName(), entry);
@@ -350,11 +354,18 @@ public final class ItemColorExtractor {
             return null;
         }
 
-        final long key = computeItemKey(stack);
+        IBakedModel model = null;
+        try {
+            model = getModel(stack);
+        } catch (RuntimeException | LinkageError e) {
+            ChromaticTooltips.LOG.debug("Cannot resolve item model for {}", stack, e);
+        }
+        final int tint = extractItemTint(stack, 0);
+        final long key = computeItemKey(stack, model, tint);
         PaletteEntry entry = ITEM_CACHE.get(key);
 
         if (entry == null) {
-            entry = computeItemEntry(stack);
+            entry = computeItemEntry(stack, model, tint);
 
             if (isLiveItem(stack) && entry.primary != null) {
                 final ItemStack single = stack.copy();
@@ -374,7 +385,7 @@ public final class ItemColorExtractor {
                 return 0;
             }
             return stack.getItemDamage();
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             return 0;
         }
     }
@@ -385,41 +396,36 @@ public final class ItemColorExtractor {
             .getItemModelWithOverrides(stack, mc.world, mc.player);
     }
 
-    private static long computeItemKey(ItemStack stack) {
+    private static long computeItemKey(ItemStack stack, IBakedModel model, int tint) {
         final Item item = stack.getItem();
         final NBTTagCompound tag = stack.getTagCompound();
         int stateHash = tag != null ? tag.hashCode() : 0;
 
-        stateHash = stateHash * 31 + extractItemTint(stack, 0);
+        stateHash = stateHash * 31 + tint;
 
         try {
-            final IBakedModel model = getModel(stack);
             final TextureAtlasSprite particle = model != null ? model.getParticleTexture() : null;
 
             if (particle != null && particle.getIconName() != null) {
                 stateHash = stateHash * 31 + particle.getIconName()
                     .hashCode();
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | LinkageError ignored) {}
 
         return (((long) Item.getIdFromItem(item) & 0xFFFFL) << 48)
             | (((long) getNormalizedMeta(item, stack) & 0xFFFFL) << 32)
             | ((long) stateHash & 0xFFFFFFFFL);
     }
 
-    private static PaletteEntry computeItemEntry(ItemStack stack) {
-        final Item item = stack.getItem();
-
+    private static PaletteEntry computeItemEntry(ItemStack stack, IBakedModel model, int tint) {
         try {
-            final IBakedModel model = getModel(stack);
-
             if (model != null) {
                 // unique (sprite, tint) pairs of everything the model draws
                 final Map<TextureAtlasSprite, Integer> layers = new LinkedHashMap<>();
-                collectQuads(layers, model.getQuads(null, null, 0L), stack);
+                collectQuads(layers, model.getQuads(null, null, 0L), stack, tint);
 
                 for (EnumFacing facing : FACINGS) {
-                    collectQuads(layers, model.getQuads(null, facing, 0L), stack);
+                    collectQuads(layers, model.getQuads(null, facing, 0L), stack, tint);
                 }
 
                 // items that draw themselves (Mekanism cubes, chests ...) have no usable quads: look at the rendered picture
@@ -433,7 +439,7 @@ public final class ItemColorExtractor {
                 }
 
                 if (layers.isEmpty() && model.getParticleTexture() != null) {
-                    layers.put(model.getParticleTexture(), extractItemTint(stack, 0));
+                    layers.put(model.getParticleTexture(), tint);
                 }
 
                 if (layers.size() == 1) {
@@ -442,45 +448,31 @@ public final class ItemColorExtractor {
                         .next();
                     return computeSpriteEntry(only.getKey(), only.getValue());
                 } else if (!layers.isEmpty()) {
-                    final List<int[]> chunks = new ArrayList<>();
-                    int total = 0;
-
+                    final PixelAccumulator colors = new PixelAccumulator();
                     for (Map.Entry<TextureAtlasSprite, Integer> layer : layers.entrySet()) {
                         final int[] pixels = getSpritePixels(layer.getKey(), 0);
-
-                        if (pixels != null) {
-                            chunks.add(tintPixels(pixels, layer.getValue()));
-                            total += pixels.length;
-                        }
+                        if (pixels != null) colors.add(pixels, layer.getValue(), false);
                     }
-
-                    if (total > 0) {
-                        final int[] all = new int[total];
-                        int offset = 0;
-
-                        for (int[] chunk : chunks) {
-                            System.arraycopy(chunk, 0, all, offset, chunk.length);
-                            offset += chunk.length;
-                        }
-
-                        final Tones tones = analyzePixelBuffer(all, 0xFFFFFF);
-
-                        if (tones != null) {
-                            return new PaletteEntry(tones);
-                        }
-                    }
+                    final Tones tones = colors.finish();
+                    if (tones != null) return new PaletteEntry(tones);
                 }
             }
-        } catch (Throwable e) {
+        } catch (RuntimeException | LinkageError e) {
             ChromaticTooltips.LOG.debug("Failed to sample colors of {}", stack, e);
         }
 
-        final float[] hsv = rgbToHsv(extractItemTint(stack, 0));
+        final float[] hsv = rgbToHsv(tint);
         return new PaletteEntry(Tones.single(hsv[0], hsv[1], hsv[2]));
     }
 
     private static final int CAPTURE_SIZE = 32;
     private static Framebuffer captureBuffer = null;
+
+    // Allocate only for the first 3D item. Both callers consume the pixels synchronously on the render thread.
+    private static final class CaptureStorage {
+        static final ByteBuffer BYTES = BufferUtils.createByteBuffer(CAPTURE_SIZE * CAPTURE_SIZE * 4);
+        static final int[] PIXELS = new int[CAPTURE_SIZE * CAPTURE_SIZE];
+    }
 
     /** Renders the item like in a slot into a small off-screen buffer; null when that is not possible. */
     private static int[] captureRenderedPixels(ItemStack stack) {
@@ -527,10 +519,11 @@ public final class ItemColorExtractor {
                 .renderItemIntoGUI(stack, 0, 0);
             RenderHelper.disableStandardItemLighting();
 
-            final ByteBuffer bytes = BufferUtils.createByteBuffer(CAPTURE_SIZE * CAPTURE_SIZE * 4);
+            final ByteBuffer bytes = CaptureStorage.BYTES;
+            bytes.clear();
             GL11.glReadPixels(0, 0, CAPTURE_SIZE, CAPTURE_SIZE, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, bytes);
 
-            final int[] pixels = new int[CAPTURE_SIZE * CAPTURE_SIZE];
+            final int[] pixels = CaptureStorage.PIXELS;
 
             for (int i = 0; i < pixels.length; i++) {
                 final int r = bytes.get(i * 4) & 0xFF;
@@ -541,7 +534,7 @@ public final class ItemColorExtractor {
             }
 
             return pixels;
-        } catch (Throwable e) {
+        } catch (RuntimeException | LinkageError e) {
             ChromaticTooltips.LOG.debug("Failed to render {} for color sampling", stack, e);
             return null;
         } finally {
@@ -594,14 +587,16 @@ public final class ItemColorExtractor {
         }
     }
 
-    private static void collectQuads(Map<TextureAtlasSprite, Integer> layers, List<BakedQuad> quads, ItemStack stack) {
+    private static void collectQuads(Map<TextureAtlasSprite, Integer> layers, List<BakedQuad> quads,
+        ItemStack stack, int baseTint) {
         if (quads == null) return;
 
         for (BakedQuad quad : quads) {
             final TextureAtlasSprite sprite = quad.getSprite();
 
             if (sprite != null && !layers.containsKey(sprite)) {
-                layers.put(sprite, quad.hasTintIndex() ? extractItemTint(stack, quad.getTintIndex()) : 0xFFFFFF);
+                final int index = quad.getTintIndex();
+                layers.put(sprite, !quad.hasTintIndex() ? 0xFFFFFF : index == 0 ? baseTint : extractItemTint(stack, index));
             }
         }
     }
@@ -615,30 +610,9 @@ public final class ItemColorExtractor {
             if (tint != 0x000000) {
                 return tint;
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | LinkageError ignored) {}
 
         return 0xFFFFFF;
-    }
-
-    private static int[] tintPixels(int[] pixels, int tint) {
-        if ((tint & 0xFFFFFF) == 0xFFFFFF) {
-            return pixels;
-        }
-
-        final int[] result = new int[pixels.length];
-        final int tr = (tint >> 16) & 0xFF;
-        final int tg = (tint >> 8) & 0xFF;
-        final int tb = tint & 0xFF;
-
-        for (int i = 0; i < pixels.length; i++) {
-            final int argb = pixels[i];
-            final int r = ((argb >> 16) & 0xFF) * tr / 255;
-            final int g = ((argb >> 8) & 0xFF) * tg / 255;
-            final int b = (argb & 0xFF) * tb / 255;
-            result[i] = (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
-        }
-
-        return result;
     }
 
     /** Pixels (ARGB) of one frame of a sprite, either from the loaded atlas data or from the texture file. */
@@ -651,7 +625,7 @@ public final class ItemColorExtractor {
                     return frameData[0];
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | LinkageError ignored) {}
 
         try {
             final BufferedImage img = readSpriteImage(sprite);
@@ -663,20 +637,18 @@ public final class ItemColorExtractor {
                 final int index = Math.max(0, Math.min(frame, frames - 1));
                 return img.getRGB(0, index * frameHeight, width, frameHeight, null, 0, width);
             }
-        } catch (Throwable ignored) {}
+        } catch (IOException | RuntimeException | LinkageError ignored) {}
 
         return null;
     }
 
-    private static BufferedImage readSpriteImage(TextureAtlasSprite sprite) throws Exception {
+    private static BufferedImage readSpriteImage(TextureAtlasSprite sprite) throws IOException {
         if (sprite.getIconName() == null) return null;
 
-        final IResource resource = Minecraft.getMinecraft()
+        try (IResource resource = Minecraft.getMinecraft()
             .getResourceManager()
-            .getResource(getIconResourceLocation(sprite.getIconName()));
-
-        try (InputStream is = resource.getInputStream()) {
-            return ImageIO.read(is);
+            .getResource(getIconResourceLocation(sprite.getIconName()))) {
+            return ImageIO.read(resource.getInputStream());
         }
     }
 
@@ -691,7 +663,7 @@ public final class ItemColorExtractor {
 
             try {
                 frameCount = Math.max(1, sprite.getFrameCount());
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ignored) {}
 
             final int step = Math.max(1, frameCount / 12);
             final List<Tones> frames = new ArrayList<>();
@@ -708,137 +680,155 @@ public final class ItemColorExtractor {
             if (!frames.isEmpty()) {
                 return frames.size() == 1 ? new PaletteEntry(frames.get(0)) : new PaletteEntry(frames);
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | LinkageError ignored) {}
 
         final float[] hsv = rgbToHsv(tint);
         return new PaletteEntry(Tones.single(hsv[0], hsv[1], hsv[2]));
     }
 
     private static Tones analyzePixelBuffer(int[] pixels, int tint) {
-        final float tintR = ((tint >> 16) & 0xFF) / 255.0f;
-        final float tintG = ((tint >> 8) & 0xFF) / 255.0f;
-        final float tintB = (tint & 0xFF) / 255.0f;
+        final PixelAccumulator colors = new PixelAccumulator();
+        colors.add(pixels, tint, true);
+        return colors.finish();
+    }
 
-        final double[] binScore = new double[12];
-        final double[] binWeight = new double[12];
-        final double[] binR = new double[12];
-        final double[] binG = new double[12];
-        final double[] binB = new double[12];
+    /** Accumulate all model layers directly without copying or concatenating their pixel arrays. */
+    static final class PixelAccumulator {
 
-        double totalR = 0, totalG = 0, totalB = 0, totalWeight = 0, chromaticWeight = 0;
-        int opaqueCount = 0;
-        int chromaticCount = 0;
-        final float[] hsv = new float[3];
+        private final double[] binWeight = new double[12];
+        private final double[] binR = new double[12];
+        private final double[] binG = new double[12];
+        private final double[] binB = new double[12];
 
-        for (int argb : pixels) {
-            final int alpha = (argb >>> 24) & 0xFF;
-            if (alpha < 36) continue;
+        private double totalR = 0, totalG = 0, totalB = 0, totalWeight = 0, chromaticWeight = 0;
+        private int opaqueCount = 0;
+        private int chromaticCount = 0;
+        private final float[] hsv = new float[3];
 
-            final int ri = Math.min(255, Math.round((((argb >> 16) & 0xFF) / 255.0f) * tintR * 255f));
-            final int gi = Math.min(255, Math.round((((argb >> 8) & 0xFF) / 255.0f) * tintG * 255f));
-            final int bi = Math.min(255, Math.round(((argb & 0xFF) / 255.0f) * tintB * 255f));
+        void add(int[] pixels, int tint, boolean round) {
+            // Single sprites historically round to nearest, while layered models truncate.
+            final int bias = round ? 127 : 0;
+            final int tintR = (tint >> 16) & 255;
+            final int tintG = (tint >> 8) & 255;
+            final int tintB = tint & 255;
+            final boolean white = (tint & 0xFFFFFF) == 0xFFFFFF;
 
-            Color.RGBtoHSB(ri, gi, bi, hsv);
-            final float h = hsv[0];
-            final float s = hsv[1];
-            final float v = hsv[2];
-            final float chroma = s * v;
+            for (int argb : pixels) {
+                final int alpha = argb >>> 24;
+                if (alpha < 36) continue;
 
-            if (v < 0.08f) continue;
-            opaqueCount++;
+                int ri = (argb >> 16) & 255;
+                int gi = (argb >> 8) & 255;
+                int bi = argb & 255;
+                if (!white) {
+                    ri = (ri * tintR + bias) / 255;
+                    gi = (gi * tintG + bias) / 255;
+                    bi = (bi * tintB + bias) / 255;
+                }
 
-            float weight = (alpha / 255.0f) * (0.35f + chroma * 1.15f) * (0.40f + v * 0.60f);
-            if (v > 0.94f && s < 0.08f) {
-                weight *= 0.20f;
-            }
+                Color.RGBtoHSB(ri, gi, bi, hsv);
+                final float h = hsv[0];
+                final float s = hsv[1];
+                final float v = hsv[2];
+                final float chroma = s * v;
 
-            totalR += ri * weight;
-            totalG += gi * weight;
-            totalB += bi * weight;
-            totalWeight += weight;
+                if (v < 0.08f) continue;
+                opaqueCount++;
 
-            if (chroma >= 0.060f && s >= 0.09f) {
-                chromaticCount++;
-                chromaticWeight += weight;
-                final int bin = Math.min(11, (int) (h * 12.0f));
-                binScore[bin] += weight;
-                binWeight[bin] += weight;
-                binR[bin] += ri * weight;
-                binG[bin] += gi * weight;
-                binB[bin] += bi * weight;
+                float weight = (alpha / 255.0f) * (0.35f + chroma * 1.15f) * (0.40f + v * 0.60f);
+                if (v > 0.94f && s < 0.08f) {
+                    weight *= 0.20f;
+                }
+
+                totalR += ri * weight;
+                totalG += gi * weight;
+                totalB += bi * weight;
+                totalWeight += weight;
+
+                if (chroma >= 0.060f && s >= 0.09f) {
+                    chromaticCount++;
+                    chromaticWeight += weight;
+                    final int bin = Math.min(11, (int) (h * 12.0f));
+                    binWeight[bin] += weight;
+                    binR[bin] += ri * weight;
+                    binG[bin] += gi * weight;
+                    binB[bin] += bi * weight;
+                }
             }
         }
 
-        if (totalWeight <= 0.001 || opaqueCount == 0) {
-            return null;
-        }
-
-        int bestBin = -1;
-        double bestClusterScore = 0;
-
-        for (int i = 0; i < 12; i++) {
-            if (binWeight[i] <= 0) continue;
-            final double cluster = binScore[(i + 11) % 12] * 0.5 + binScore[i] + binScore[(i + 1) % 12] * 0.5;
-            if (bestBin == -1 || cluster > bestClusterScore) {
-                bestBin = i;
-                bestClusterScore = cluster;
-            }
-        }
-
-        final float areaCoverage = chromaticCount / (float) opaqueCount;
-
-        if (bestBin != -1 && areaCoverage >= 0.08f && chromaticWeight >= totalWeight * 0.10) {
-            double w1 = 0, r1 = 0, g1 = 0, b1 = 0;
-
-            for (int d = -1; d <= 1; d++) {
-                final int idx = (bestBin + d + 12) % 12;
-                w1 += binWeight[idx];
-                r1 += binR[idx];
-                g1 += binG[idx];
-                b1 += binB[idx];
+        Tones finish() {
+            if (totalWeight <= 0.001 || opaqueCount == 0) {
+                return null;
             }
 
-            if (w1 > 0.001) {
-                final float[] hsv1 = Color.RGBtoHSB(clamp255(r1 / w1), clamp255(g1 / w1), clamp255(b1 / w1), null);
-                final float coverageScale = Math.min(1.0f, areaCoverage / 0.22f);
-                final float finalS1 = hsv1[1] * (0.45f + 0.55f * coverageScale);
+            int bestBin = -1;
+            double bestClusterScore = 0;
 
-                int secondBin = -1;
+            for (int i = 0; i < 12; i++) {
+                if (binWeight[i] <= 0) continue;
+                final double cluster = binWeight[(i + 11) % 12] * 0.5 + binWeight[i] + binWeight[(i + 1) % 12] * 0.5;
+                if (bestBin == -1 || cluster > bestClusterScore) {
+                    bestBin = i;
+                    bestClusterScore = cluster;
+                }
+            }
 
-                for (int i = 0; i < 12; i++) {
-                    int dist = Math.abs(i - bestBin);
-                    if (dist > 6) dist = 12 - dist;
-                    if (dist >= 2 && binScore[i] > 0 && (secondBin == -1 || binScore[i] > binScore[secondBin])) {
-                        secondBin = i;
+            final float areaCoverage = chromaticCount / (float) opaqueCount;
+
+            if (bestBin != -1 && areaCoverage >= 0.08f && chromaticWeight >= totalWeight * 0.10) {
+                double w1 = 0, r1 = 0, g1 = 0, b1 = 0;
+
+                for (int d = -1; d <= 1; d++) {
+                    final int idx = (bestBin + d + 12) % 12;
+                    w1 += binWeight[idx];
+                    r1 += binR[idx];
+                    g1 += binG[idx];
+                    b1 += binB[idx];
+                }
+
+                if (w1 > 0.001) {
+                    final float[] hsv1 = Color.RGBtoHSB(clamp255(r1 / w1), clamp255(g1 / w1), clamp255(b1 / w1), null);
+                    final float coverageScale = Math.min(1.0f, areaCoverage / 0.22f);
+                    final float finalS1 = hsv1[1] * (0.45f + 0.55f * coverageScale);
+
+                    int secondBin = -1;
+
+                    for (int i = 0; i < 12; i++) {
+                        int dist = Math.abs(i - bestBin);
+                        if (dist > 6) dist = 12 - dist;
+                        if (dist >= 2 && binWeight[i] > 0 && (secondBin == -1 || binWeight[i] > binWeight[secondBin])) {
+                            secondBin = i;
+                        }
                     }
-                }
 
-                if (secondBin != -1 && binScore[secondBin] >= binScore[bestBin] * 0.22) {
-                    final double w2 = binWeight[secondBin];
-                    final float[] hsv2 = Color.RGBtoHSB(
-                        clamp255(binR[secondBin] / w2),
-                        clamp255(binG[secondBin] / w2),
-                        clamp255(binB[secondBin] / w2),
-                        null);
-                    return Tones.twoTone(
-                        hsv1[0],
-                        finalS1,
-                        hsv1[2],
-                        hsv2[0],
-                        hsv2[1] * (0.45f + 0.55f * coverageScale),
-                        hsv2[2]);
-                }
+                    if (secondBin != -1 && binWeight[secondBin] >= binWeight[bestBin] * 0.22) {
+                        final double w2 = binWeight[secondBin];
+                        final float[] hsv2 = Color.RGBtoHSB(
+                            clamp255(binR[secondBin] / w2),
+                            clamp255(binG[secondBin] / w2),
+                            clamp255(binB[secondBin] / w2),
+                            null);
+                        return Tones.twoTone(
+                            hsv1[0],
+                            finalS1,
+                            hsv1[2],
+                            hsv2[0],
+                            hsv2[1] * (0.45f + 0.55f * coverageScale),
+                            hsv2[2]);
+                    }
 
-                return Tones.single(hsv1[0], finalS1, hsv1[2]);
+                    return Tones.single(hsv1[0], finalS1, hsv1[2]);
+                }
             }
-        }
 
-        Color.RGBtoHSB(
-            clamp255(totalR / totalWeight),
-            clamp255(totalG / totalWeight),
-            clamp255(totalB / totalWeight),
-            hsv);
-        return Tones.single(0.60f, 0.0f, hsv[2]);
+            Color.RGBtoHSB(
+                clamp255(totalR / totalWeight),
+                clamp255(totalG / totalWeight),
+                clamp255(totalB / totalWeight),
+                hsv);
+            return Tones.single(0.60f, 0.0f, hsv[2]);
+        }
     }
 
     private static int clamp255(double value) {

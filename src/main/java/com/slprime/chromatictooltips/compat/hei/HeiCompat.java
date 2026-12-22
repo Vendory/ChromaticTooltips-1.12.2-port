@@ -3,6 +3,7 @@ package com.slprime.chromatictooltips.compat.hei;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,7 @@ import com.slprime.chromatictooltips.ChromaticTooltips;
 import com.slprime.chromatictooltips.api.ITooltipComponent;
 import com.slprime.chromatictooltips.compat.mekanism.GasCompat;
 import com.slprime.chromatictooltips.config.StackAmountConfig;
+import com.slprime.chromatictooltips.util.TooltipUtils;
 
 /**
  * Glue between ChromaticTooltips and HEI (Had Enough Items, the Cleanroom JEI fork, modid "jei").
@@ -45,25 +47,33 @@ public final class HeiCompat {
     private static final String AMOUNT_KEY = "jei.tooltip.liquid.amount";
 
     private static Supplier<Object> hoveredIngredient = null;
-    private static Supplier<ITooltipComponent> previewSupplier = null;
+    private static java.util.function.Function<java.awt.Point, Pinned> pinnedSupplier;
+    private static BiFunction<Boolean, Boolean, HoveredSlot> slotSupplier;
 
-    private static java.util.function.Function<java.awt.Point, Pinned> pinnedSupplier = null;
-    private static java.util.function.BooleanSupplier recipeSlotSupplier = null;
+    /** A recipe slot may be hovered even when it has no preview. */
+    static final class HoveredSlot {
+        final ITooltipComponent preview;
 
-    static void setRecipeSlotSupplier(java.util.function.BooleanSupplier supplier) {
-        recipeSlotSupplier = supplier;
+        HoveredSlot(ITooltipComponent preview) {
+            this.preview = preview;
+        }
     }
 
-    /** True when the mouse is over a slot of the HEI recipe screen (or HEI has such a slot's tooltip pinned). */
-    public static boolean isRecipeSlotHovered() {
-        final java.util.function.BooleanSupplier supplier = recipeSlotSupplier;
+    static void setSlotSupplier(BiFunction<Boolean, Boolean, HoveredSlot> supplier) {
+        slotSupplier = supplier;
+    }
 
+    static HoveredSlot hoveredSlot(boolean checkPin, boolean preview) {
         try {
-            return supplier != null && supplier.getAsBoolean();
+            return slotSupplier == null ? null : slotSupplier.apply(checkPin, preview && TooltipUtils.isShiftKeyDown());
         } catch (RuntimeException | LinkageError e) {
-            warn("recipe slot supplier failed: " + e);
-            return false;
+            warn("recipe slot lookup failed: " + e);
+            return null;
         }
+    }
+
+    public static boolean isRecipeSlotHovered() {
+        return hoveredSlot(true, false) != null;
     }
 
     /** The slot HEI pinned with Shift: its displayed ingredient and its grid. */
@@ -111,27 +121,9 @@ public final class HeiCompat {
         return Loader.isModLoaded(HEI_MOD_ID);
     }
 
-    static void setPreviewSupplier(Supplier<ITooltipComponent> supplier) {
-        previewSupplier = supplier;
-    }
-
-    /**
-     * The grid of every ingredient the hovered recipe slot accepts (oredict and similar), only while Shift is held, or
-     * null.
-     */
     public static ITooltipComponent getHoveredPreview() {
-        final Supplier<ITooltipComponent> supplier = previewSupplier;
-
-        if (supplier == null || !com.slprime.chromatictooltips.util.TooltipUtils.isShiftKeyDown()) {
-            return null;
-        }
-
-        try {
-            return supplier.get();
-        } catch (RuntimeException | LinkageError e) {
-            warn("preview supplier failed: " + e);
-            return null;
-        }
+        final HoveredSlot slot = hoveredSlot(true, true);
+        return slot != null ? slot.preview : null;
     }
 
     /** Called by {@link HeiPlugin} once the HEI runtime exists. */

@@ -70,7 +70,7 @@ public class TooltipTransform {
 
     static {
         TIMING_FUNCTIONS.put("linear", TransformFunction::linear);
-        TIMING_FUNCTIONS.put("easeIn", TransformFunction::ease);
+        TIMING_FUNCTIONS.put("ease", TransformFunction::ease);
         TIMING_FUNCTIONS.put("easeIn", TransformFunction::easeIn);
         TIMING_FUNCTIONS.put("easeOut", TransformFunction::easeOut);
         TIMING_FUNCTIONS.put("easeInOut", TransformFunction::easeInOut);
@@ -112,13 +112,14 @@ public class TooltipTransform {
         this.originBlock = Origin.fromString(
             transformStyle.getAsString("originBlock", transformStyle.getAsString("origin.block", "center")));
 
-        if (this.keyframes.isEmpty() || this.keyframes.get(this.keyframes.size() - 1).progress != 100) {
+        this.keyframes.sort(java.util.Comparator.comparingInt(frame -> frame.progress));
+        if (this.keyframes.isEmpty() || this.keyframes.get(this.keyframes.size() - 1).progress < 100) {
             this.keyframes.add(Keyframe.LAST_KEYFRAME);
         }
     }
 
     public boolean isAnimated() {
-        return !GeneralConfig.transformDisabled && this.keyframes.size() > 1;
+        return !GeneralConfig.transformDisabled && this.duration > 0 && this.keyframes.size() > 1;
     }
 
     public void pushTransformMatrix(double x, double y, double width, double height, long lastFrameTime) {
@@ -153,7 +154,12 @@ public class TooltipTransform {
     }
 
     public Keyframe getCurrentKeyframe(long lastFrameTime) {
-        float time = System.currentTimeMillis() - lastFrameTime - this.delay;
+        return frameAt(System.currentTimeMillis() - lastFrameTime);
+    }
+
+    Keyframe frameAt(float elapsedMillis) {
+        if (this.duration <= 0) return Keyframe.LAST_KEYFRAME;
+        float time = elapsedMillis - this.delay;
 
         if (time < 0) {
             return keyframes.get(0);
@@ -161,6 +167,7 @@ public class TooltipTransform {
 
         time = computeTimeFraction(time);
         Keyframe a = keyframes.get(0);
+        if (time <= a.progress) return a;
         Keyframe b = keyframes.get(keyframes.size() - 1);
 
         for (int i = 0; i < this.keyframes.size() - 1; i++) {
@@ -189,7 +196,7 @@ public class TooltipTransform {
         time = time / this.duration;
 
         if (this.iterationCount > 0 && time >= this.iterationCount) {
-            return this.iterationCount % 2 == 1 ? 100f : 0f;
+            return this.pingPong && this.iterationCount % 2 == 0 ? 0f : 100f;
         }
 
         final int intTime = (int) time;

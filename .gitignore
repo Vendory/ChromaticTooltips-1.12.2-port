@@ -7,4 +7,5 @@ run/
 bin/
 out/
 *.log
+/logs/*.log.gz
 .vscode/

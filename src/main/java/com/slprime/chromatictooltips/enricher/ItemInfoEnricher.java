@@ -120,7 +120,7 @@ public class ItemInfoEnricher implements ITooltipEnricher {
                     if (name != null) enchantmentNames.add(name.trim());
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | LinkageError ignored) {}
 
         for (String key : DUPLICATED_ATTRIBUTES) {
             if (hasAttribute(stack, key)) {
