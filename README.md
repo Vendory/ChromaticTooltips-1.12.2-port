@@ -116,6 +116,4 @@ This port is independent of SLPrime's original project. Please direct reports ab
 | [ChromaticSpectrum](https://github.com/Danastroovakim/ChromaticSpectrum) by Danastroovakim | Item color extraction and palette system | [MIT](LICENSE-ChromaticSpectrum) |
 | [GregTechCEu Buildscripts](https://github.com/GregTechCEu/Buildscripts) | Gradle build system | [MIT](LICENSE-Buildscripts) |
 
-Ported and maintained by **Vendory**.
-
 Distributed under the [GNU GPL v3.0](LICENSE). Adapted MIT-licensed components retain their respective license notices.
